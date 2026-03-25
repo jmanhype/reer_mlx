@@ -1,65 +1,66 @@
-# REER × DSPy × MLX Social Posting Pack
+# reer_mlx
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-[![DSPy 3.0+](https://img.shields.io/badge/DSPy-3.0%2B-green.svg)](https://github.com/stanfordnlp/dspy)
-[![MLX](https://img.shields.io/badge/MLX-optimized-orange.svg)](https://github.com/ml-explore/mlx)
+REER (Reverse-Engineered Reasoning) optimizes reasoning chains by working backwards from known good outputs. Given an input-output pair (x, y), it searches for a reasoning chain z that minimizes the perplexity of y conditioned on (x, z). Paired with a DSPy GEPA optimizer and social media posting tools.
 
-## 🚀 What is REER?
+| | |
+|---|---|
+| Python | 3.11+ |
+| Backends | MLX (Apple Silicon local), Together API (cloud) |
+| License | MIT |
+| Status | Research prototype |
 
-REER (REverse-Engineered Reasoning) is a novel paradigm that works **backwards** from known high-quality outputs to computationally discover the latent, step-by-step reasoning process that could have produced them. Instead of building reasoning "forwards" through trial-and-error or imitation, REER reverse-engineers the deep thinking behind existing solutions.
+## How REER works
 
 ```
-Input (x) → Reasoning Chain (z) → Output (y)
+Input (x) --> Reasoning chain (z) --> Output (y)
 ```
 
-The system iteratively optimizes `z` by minimizing the perplexity of `y` conditioned on both `x` and `z`. A lower perplexity indicates that the reasoning trajectory provides a more coherent and effective plan, making the high-quality answer seem maximally probable and logical.
+The algorithm:
 
-Key benefits:
-- Discovers latent reasoning without costly distillation or RL
-- Works with existing high-quality outputs
-- Scalable, gradient-free approach
-- Produces step-by-step deep reasoning trajectories
+1. Segment the reasoning chain into chunks
+2. Generate candidate variations for each segment
+3. Score each candidate by perplexity of y given (x, z_candidate)
+4. Keep the lowest-perplexity candidates
+5. Repeat until convergence or iteration limit
 
-## ✨ Key Features
+Lower perplexity means the reasoning chain makes the known-good output more probable under the language model.
 
-### Core Capabilities
-- **🔄 REER Trajectory Search**: Evolutionary refinement using perplexity-guided optimization
-- **🎯 GEPA Optimization**: Automatic DSPy prompt tuning with reflection-based learning (GPT-4)
-- **⚡ MLX Acceleration**: Apple Silicon optimized for local, private inference (M1/M2/M3)
-- **☁️ Hybrid Backends**: Seamless switching between local (MLX) and cloud (Together API)
-- **📊 Sliding Window**: Handles long contexts (2048 token window, 1024 stride)
+## Components
 
-### Social Media Features
-- **📱 Multi-Platform Support**: Twitter/X, Facebook, Instagram, LinkedIn, Discord, Slack
-- **⏰ Smart Scheduling**: Automated posting with optimal timing
-- **🔀 Content Variants**: A/B testing ready with multiple variations
-- **🚀 Async Architecture**: High-performance async/await patterns
-- **📈 Analytics Ready**: Track engagement and optimize content
+| Directory | What it does |
+|---|---|
+| `reer/` | Core trajectory search algorithm |
+| `dspy_program/` | DSPy modules, GEPA optimizer, MLX server config |
+| `tools/` | PPL evaluators (MLX and Together), memory profiler, schema validation |
+| `scripts/` | CLI entry points: `reer_synthesize.py`, `reer_benchmark.py`, social posting |
+| `tests/` | Unit, integration, contract, and e2e tests |
 
-## 📋 Requirements
+## Backends
 
-### Hardware
-- **For MLX Backend**: Apple Silicon Mac (M1/M2/M3)
-- **For Cloud Backend**: Any system with internet connection
+| Backend | Hardware | PPL method | Cost |
+|---|---|---|---|
+| MLX | Apple Silicon (M1/M2/M3) | Local inference, sliding window (2048 tokens, 1024 stride) | Free |
+| Together | Any | API loglikelihood endpoint | Per-token API pricing |
 
-### Software
-- Python 3.11+
-- DSPy 3.0+
-- MLX 0.19+ (for Apple Silicon)
+The Together backend requires models that expose loglikelihood. The system validates this at startup and fails fast if the model does not support it.
 
-## 🛠️ Installation
+## Dependencies
+
+Core: dspy-ai >= 2.4.0, mlx >= 0.19.0, mlx-lm >= 0.17.0, pydantic >= 2.0.0, httpx, aiohttp, typer, rich, loguru, jsonschema, jsonlines.
+
+## Install
 
 ```bash
-git clone https://github.com/reer-team/reer_mlx.git
+git clone https://github.com/jmanhype/reer_mlx.git
 cd reer_mlx
 pip install -r requirements.txt
 ```
 
-## 🚀 Quick Start
+Not published to PyPI.
 
-### 1. Local MLX (No API Key Required)
+## Usage
 
-Run trajectory optimization locally on Apple Silicon:
+### Trajectory synthesis (local MLX)
 
 ```bash
 python scripts/reer_synthesize.py examples/qa.jsonl \
@@ -70,12 +71,10 @@ python scripts/reer_synthesize.py examples/qa.jsonl \
   --limit 5
 ```
 
-### 2. Together API (Cloud)
-
-Use Together's API for non-Apple Silicon systems:
+### Trajectory synthesis (Together API)
 
 ```bash
-export TOGETHER_API_KEY="your-key-here"
+export TOGETHER_API_KEY="your-key"
 
 python scripts/reer_synthesize.py examples/qa.jsonl \
   --backend together \
@@ -85,177 +84,63 @@ python scripts/reer_synthesize.py examples/qa.jsonl \
   --limit 5
 ```
 
-⚠️ **Note**: Together backend requires models with `loglikelihood` support. The system validates this at startup.
+### GEPA optimization
 
-### 3. GEPA Optimization
-
-Optimize DSPy modules with GEPA (requires OpenAI API for reflection):
+GEPA (Gradient-Estimation-based Prompt Adaptation) tunes DSPy modules using a reflection LM. Requires an OpenAI API key for the reflection step (uses GPT-4).
 
 ```python
 from dspy_program.gepa_runner import run_gepa
-
-# Set API key for GPT-4 reflection
 import os
+
 os.environ["OPENAI_API_KEY"] = "sk-..."
 
-# Training examples
 train = [
     {"topic": "AI productivity", "audience": "tech professionals"},
     {"topic": "Startup growth", "audience": "founders"},
 ]
 
-# Run GEPA optimization
 optimized = run_gepa(
     train,
     gen_model="mlx-community/Llama-3.2-3B-Instruct-4bit",
     reflection_model="gpt-4o",
-    auto="light",  # light/medium/heavy
+    auto="light",
 )
 
-# Use optimized module
 result = optimized(topic="AI tools", audience="developers")
-print(result.get("post"))
 ```
 
-## 🔑 Environment Variables
+## Environment variables
 
-### Essential for GEPA
-```bash
-export OPENAI_API_KEY="sk-..."  # GPT-4 for reflection
-```
+| Variable | Required for | Notes |
+|---|---|---|
+| OPENAI_API_KEY | GEPA reflection | GPT-4 used for prompt analysis |
+| TOGETHER_API_KEY | Together backend | Must support loglikelihood |
+| TWITTER_API_KEY / _SECRET | Social posting | Optional |
+| FACEBOOK_ACCESS_TOKEN | Social posting | Optional |
+| DISCORD_BOT_TOKEN | Social posting | Optional |
+| SLACK_BOT_TOKEN | Social posting | Optional |
+| WANDB_API_KEY | W&B tracking | Optional |
 
-### For Together Backend
-```bash
-export TOGETHER_API_KEY="..."   # Must support loglikelihood
-```
+## Performance
 
-### For Social Posting (Optional)
-```bash
-export TWITTER_API_KEY="..."
-export TWITTER_API_SECRET="..."
-export FACEBOOK_ACCESS_TOKEN="..."
-export INSTAGRAM_ACCESS_TOKEN="..."
-export DISCORD_BOT_TOKEN="..."
-export SLACK_BOT_TOKEN="..."
-```
+Measured on M2 Max with Llama-3.2-1B via MLX backend:
 
-### For Tracking (Optional)
-```bash
-export WANDB_API_KEY="..."  # Weights & Biases tracking
-```
+| Metric | Value |
+|---|---|
+| Throughput | ~50 tokens/sec |
+| Memory | 2-4 GB for 1B model |
 
-## 📁 Project Structure
+These numbers are for PPL evaluation, not text generation.
 
-```
-reer_mlx/
-├── reer/                    # Core REER implementation
-│   └── trajectory_search.py # Trajectory optimization algorithm
-├── dspy_program/           # DSPy modules and GEPA
-│   ├── gepa_runner.py     # GEPA optimizer integration
-│   └── pipeline.py        # DSPy pipeline components
-├── tools/                  # Utilities
-│   └── ppl_eval.py        # PPL evaluators (MLX & Together)
-├── scripts/                # CLI tools
-│   ├── reer_synthesize.py # Main trajectory synthesis
-│   ├── reer_benchmark.py  # Benchmarking tool
-│   └── social_*.py        # Social media scripts
-└── tests/                  # Test suites
-```
+## Limitations
 
-## 🧪 How It Works
+- The MLX backend only runs on Apple Silicon. There is no CUDA or CPU fallback for local inference.
+- GEPA requires a paid OpenAI API key for the reflection step; there is no local-only GEPA path.
+- Social media posting scripts exist but are not tested end-to-end in CI.
+- The sliding window PPL approximation (2048 window, 1024 stride) may diverge from exact PPL on very long sequences.
+- Not packaged for PyPI. Install from source only.
+- The Together backend validates loglikelihood support at startup; many Together-hosted models do not support it.
 
-### 1. Trajectory Search Algorithm
+## License
 
-The REER algorithm optimizes reasoning chains through:
-1. **Segmentation**: Breaks reasoning into manageable chunks
-2. **Candidate Generation**: Creates variations for each segment
-3. **PPL Evaluation**: Measures naturalness using perplexity
-4. **Selection**: Keeps best candidates based on PPL scores
-5. **Iteration**: Repeats until convergence or max iterations
-
-### 2. PPL Evaluation Backends
-
-#### MLX (Local)
-- Runs entirely on-device using Apple Silicon
-- Sliding window approach for long contexts
-- No API costs or privacy concerns
-
-#### Together (Cloud)
-- Uses API for exact loglikelihood computation
-- Supports any hardware platform
-- Requires API credits
-
-### 3. GEPA Optimization
-
-GEPA (Gradient-Estimation-based Prompt Adaptation) automatically:
-- Analyzes failures using reflection LM (GPT-4)
-- Generates improved prompts based on feedback
-- Evaluates candidates in parallel
-- Converges on optimal configuration
-
-## 📊 Benchmarks
-
-Performance on M2 Max with Llama-3.2-1B:
-- **Throughput**: ~50 tokens/sec (MLX backend)
-- **Memory**: 2-4GB for 1B model
-- **Optimization**: 8 iterations typical convergence
-- **PPL Improvement**: 15-30% average reduction
-
-## 🧪 Testing
-
-Run the test suite:
-
-```bash
-# All tests
-pytest tests/
-
-# Specific components
-pytest tests/test_sliding_window.py  # MLX sliding window
-pytest tests/test_together_validation.py  # Together backend
-pytest tests/integration/test_gepa_tuning.py  # GEPA optimization
-```
-
-## 📖 Documentation
-
-- [Architecture Overview](docs/ARCHITECTURE.md)
-- [CLI Usage Guide](CLI_USAGE_GUIDE.md)
-- [DSPy Implementation](DSPy_IMPLEMENTATION_SUMMARY.md)
-- [API Reference](docs/api/)
-
-## 🤝 Contributing
-
-Contributions welcome! Please:
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new functionality
-4. Submit a pull request
-
-## 📄 License
-
-MIT License - see [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- [DSPy](https://github.com/stanfordnlp/dspy) - Stanford NLP's prompt programming framework
-- [MLX](https://github.com/ml-explore/mlx) - Apple's machine learning framework
-- [Together AI](https://together.ai) - LLM inference platform
-- REER paper authors for the trajectory search algorithm
-
-## ⚠️ Troubleshooting
-
-### Together Backend Issues
-If you see "AttributeError: 'LM' object has no attribute 'loglikelihood'":
-- Your Together model doesn't support loglikelihood
-- Switch to MLX backend or use a different model
-
-### MLX Memory Issues
-For large models on limited RAM:
-- Use 4-bit quantized models (e.g., `*-4bit` variants)
-- Reduce window_size parameter
-- Close other applications
-
-### GEPA Reflection Errors
-If GEPA fails during reflection:
-- Verify OPENAI_API_KEY is set correctly
-- Check GPT-4 API quota/credits
-- Try with `auto="light"` for fewer API calls
+MIT
