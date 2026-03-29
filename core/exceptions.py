@@ -45,10 +45,17 @@ class TraceStoreError(StorageError):
 
 
 # Data processing errors
-class ImportError(REERBaseException):
-    """Error during data import operations."""
+class DataImportError(REERBaseException):
+    """Error during data import operations.
+
+    Note: Renamed from ImportError to avoid shadowing Python's builtin ImportError.
+    """
 
     pass
+
+
+# Backward compatibility alias (deprecated)
+ImportError = DataImportError
 
 
 class NormalizationError(REERBaseException):
